@@ -31,7 +31,7 @@
 ### Termux / Linux / macOS
 
 ```bash
-git clone https://github.com/<USERNAME>/Hussain.git
+git clone https://github.com/hussainaliwahi-cloud/Hussain.git
 cd Hussain
 bash install.sh
 ```
