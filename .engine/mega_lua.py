@@ -59,7 +59,7 @@ if str(TOOL_DIR) not in sys.path:
 # the corrected converter without touching the read-only hussain_patch.py.
 import lua_compat as lua_bgmi  # noqa: E402
 
-# V133: raw-BGMI compile. The Compile option emits a clean game-format chunk
+# V5: raw-BGMI compile. The Compile option emits a clean game-format chunk
 # (byte 0x0D size_t=4 header, stock LUAC data, no dead tail) so the tool's own
 # Decompile option and mainstream decompilers can read it back. The former
 # harden_lua dead-tail wrapper was removed; Protect offers the deliberate

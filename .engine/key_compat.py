@@ -1,6 +1,6 @@
 """Guard for the compiled core's old key.pyc import.
 
-V133 uses keygate.py for the interactive gate. The compiled core still carries
+V5 uses keygate.py for the interactive gate. The compiled core still carries
 an older key_lock() that echoes input and accepts a plaintext file. Both the
 compiled global `keymod` and `key_lock` are rebound by hussain_patch.py so that
 direct `hussain.pyc` entry cannot regain the old path.

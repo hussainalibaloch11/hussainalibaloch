@@ -14,7 +14,7 @@ from pathlib import Path
 KEY_FILE_NAME = "hussain_key.json"
 REQUIRED = ("version", "key_hash", "kdf", "kdf_salt", "kdf_rounds",
             "kdf_verifier")
-# The V133 salt is 36 hex characters (ASCII "HUSSAIN_V133_SALT_01"); keep the
+# The V5 salt is 36 hex characters (ASCII "HUSSAIN_V5_SALT_01"); keep the
 # shape check compatible with the shipped contract while still rejecting any
 # non-hex, odd-length or implausibly sized value.
 HEX_SALT = re.compile(r"[0-9a-fA-F]{32,64}")
@@ -33,8 +33,8 @@ def main() -> int:
 
         # Presence alone is not enough: reject a malformed shape here with a
         # clear reason instead of letting it fail later at the key gate.
-        if data["version"] != "V133":
-            raise ValueError("version must be V133")
+        if data["version"] != "V5":
+            raise ValueError("version must be V5")
         if not HEX64.fullmatch(str(data["key_hash"])):
             raise ValueError("key_hash must be 64 hex characters")
         if data["kdf"] != "pbkdf2_sha256":

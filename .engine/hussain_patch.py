@@ -307,7 +307,7 @@ if _missing > 0:
     del _fn, _fn_name
     del _pakcrypto
 
-# ---- SM4 crypto lib-poison + flag fix (V133 em=50 blocker):
+# ---- SM4 crypto lib-poison + flag fix (V5 em=50 blocker):
 # sm4_custom's bootstrap compiles a tiny native .so via subprocess (no compiler
 # on this host) -> raises -> caches _lib=False -> later crypto calls hit
 # `lib.sm4_ecb` on a bool -> "'bool' object has no attribute 'sm4_ecb'".
@@ -2016,7 +2016,7 @@ def _choose_csv_mapping(sku):
         if not csv_file.is_file():
             hussain.show_error(
                 "Fixed CSV missing: .engine/{}.csv\n"
-                "Reinstall Hussain Ali Tool V133, then try again.".format(sku))
+                "Reinstall Hussain Ali Tool V5, then try again.".format(sku))
             hussain.pause()
             return None
     except OSError as exc:
@@ -5871,7 +5871,7 @@ def _lua_decompile_one_inner():
             res["out_root"] = out_p
             _engine_success_panel(eng, src, res)
             continue
-        # V133 RULE 5/6: chosen engine only, honest failure (engine + reason).
+        # V5 RULE 5/6: chosen engine only, honest failure (engine + reason).
         _engine_error_panel(eng, src, res)
     hussain.pause()
 
@@ -5909,7 +5909,7 @@ def _lua_decompile_path_inner(src, out_root):
         _engine_success_panel(eng, src, res)
         hussain.pause()
         return
-    # V133 RULE 5/6: the chosen engine is the ONLY engine. No silent
+    # V5 RULE 5/6: the chosen engine is the ONLY engine. No silent
     # pipeline cascade. Failure is reported with the engine name and its
     # exact reason (rjtool marker, timeout, crash, format mismatch) so the
     # user can pick a different engine from the menu themselves.

@@ -1,4 +1,4 @@
-"""Hussain Ali Tool V133 — Premium UI layer.
+"""Hussain Ali Tool V5 — Premium UI layer.
 
 New visual design for the Hussain Ali Tool:
 
@@ -187,7 +187,7 @@ def _logo_rows(word="HUSSAIN ALI"):
     return rows
 
 
-def hero_lines(theme, width, version="V133"):
+def hero_lines(theme, width, version="V5"):
     """Gradient block-letter brand banner + premium tagline, centred."""
     width = max(12, int(width))
     version = str(version or "").strip()
@@ -339,7 +339,7 @@ def hjoin(left_lines, right_lines, gap=2):
     return out
 
 
-def compose_lines(theme, menu_lines, side_lines, layout, version="V133"):
+def compose_lines(theme, menu_lines, side_lines, layout, version="V5"):
     """Hero + menu/side columns (or stacked) ready for the shell to write."""
     total = max(int(layout.get("total") or 0), _dw_max(menu_lines))
     margin = int(layout.get("margin") or 0)
