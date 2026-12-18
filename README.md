@@ -1,2 +1,73 @@
-# hussainalibaloch
-Aslam walaikum Hussain Baloch tool 
+# HUSSAIN ALI — Premium Engine Tool (V133)
+
+**HUSSAIN ALI** is a premium, terminal-based engine tool for PAK, LUA and SaveGames work, with a themed TUI and a persistent side status frame.
+
+**Tool Key:** `BALOCH` *(case-sensitive)*
+
+---
+
+## Features
+
+| # | Module | Work |
+|---|--------|------|
+| 1 | **PAK TOOL** | Unpack, Inject, Repack, Custom PAK |
+| 2 | **LUA TOOL** | Compile, Decompile |
+| 3 | **SAVEGAMES** | Encrypt, Decrypt (.sav / .gvas / .json) |
+| 4 | **THEMES** | 10 built-in colour themes |
+| 5 | **CLEAN** | Clear DROP / RESULT folders |
+
+- Premium block-letter hero banner and rounded menu cards
+- Side status frame: session, workspace counts, last action, quick tips
+- Responsive layout (side-by-side on wide terminals, stacked on narrow ones)
+- Folder layout:
+  - `DROP/` — input files (`PAK`, `INJECT`, `REPACK`, `LUA`, `SAVEGAMES`)
+  - `RESULT/` — output files (`EXTRACTED`, `INJECTED`, `REPACKED`, `CUSTOMPAK`, `LUA`, `SAVEGAMES`)
+  - `.engine/` — runtime engine
+
+---
+
+## Installation
+
+### Termux / Linux / macOS
+
+```bash
+git clone https://github.com/<USERNAME>/Hussain.git
+cd Hussain
+bash install.sh
+```
+
+The installer sets up the launcher command `hussain` in your PATH. It needs **CPython 3.14**; the installer checks for it and sets it up when missing.
+
+### Run
+
+```bash
+hussain
+```
+
+Enter the key: `BALOCH`
+
+You can also run without installing the command:
+
+```bash
+bash run.sh
+```
+
+> On Windows, `install.bat` and `run.bat` are available inside `.engine/`.
+
+---
+
+## Key
+
+```
+BALOCH
+```
+
+The key is case-sensitive.
+
+---
+
+## Notes
+
+- Use this tool only on files you own or are authorised to modify.
+- Keep a backup of your original files before unpacking, injecting or repacking.
+- Version: **V133**

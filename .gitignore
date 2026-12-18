@@ -1,0 +1,15 @@
+# Local launcher (created by install.sh in your PATH)
+/hussain
+
+# Runtime folders
+/DROP/
+/RESULT/
+
+# Runtime state / logs / caches
+/.engine/error.log
+/.engine/last_action.json
+/.engine/folder_stats.json
+/.engine/.folder_stats.*.tmp
+/.engine/.hussain_tool/
+/.engine/.hussain_secure/
+**/__pycache__/

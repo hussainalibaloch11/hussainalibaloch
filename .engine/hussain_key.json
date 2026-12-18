@@ -1,0 +1,8 @@
+{
+  "version": "V133",
+  "key_hash": "6e9babe9a1aeb8bb30ce364d399a17d5f6f7667562bd9abc401dce8a20eab442",
+  "kdf": "pbkdf2_sha256",
+  "kdf_salt": "ac9f3619d64dc7a9f82461d829d05798",
+  "kdf_rounds": 480000,
+  "kdf_verifier": "0ba1103bb3c204343d88becb355d46e5eebead572930fbceacb379ec8dbc56a9"
+}
