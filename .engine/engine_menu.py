@@ -143,7 +143,7 @@ ENGINE_REGISTRY = [
     dict(
         id="skuy_vip",
         name="SKUY VIP Decompile",
-        ver="V5.0.1 · native Cython core",
+        ver="V7.0.1 · native Cython core",
         lang="Lua 5.3 custom/NADEEM/BYRJ6",
         games="BGMI · PUBG · custom-VM chunks",
         kind="native",

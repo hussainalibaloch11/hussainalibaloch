@@ -2018,7 +2018,7 @@ def _choose_csv_mapping(sku):
         if not csv_file.is_file():
             hussain.show_error(
                 "Fixed CSV missing: .engine/{}.csv\n"
-                "Reinstall Hussain Ali Tool V5, then try again.".format(sku))
+                "Reinstall Hussain Ali Tool V7, then try again.".format(sku))
             hussain.pause()
             return None
     except OSError as exc:

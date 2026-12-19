@@ -1,4 +1,4 @@
-# HUSSAIN ALI — Premium Engine Tool (V5)
+# HUSSAIN ALI — Premium Engine Tool (V7)
 
 **HUSSAIN ALI** is a premium, terminal-based engine tool for PAK, LUA and SaveGames work, with a themed TUI and a persistent side status frame.
 
@@ -82,4 +82,4 @@ The skin catalog (`dump_items.txt`) is bundled inside `.engine/data/`.
 
 - Use this tool only on files you own or are authorised to modify.
 - Keep a backup of your original files before unpacking, injecting or repacking.
-- Version: **V5**
+- Version: **V7**

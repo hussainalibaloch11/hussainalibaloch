@@ -1,4 +1,4 @@
-"""HussainTool V5 — Lua Intelligence Engine.
+"""HussainTool V7 — Lua Intelligence Engine.
 
 Full multi-tier decompile cascade + game-ready validator + honest reporting.
 

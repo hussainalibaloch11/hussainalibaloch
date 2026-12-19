@@ -33,8 +33,8 @@ def main() -> int:
 
         # Presence alone is not enough: reject a malformed shape here with a
         # clear reason instead of letting it fail later at the key gate.
-        if data["version"] != "V5":
-            raise ValueError("version must be V5")
+        if data["version"] != "V7":
+            raise ValueError("version must be V7")
         if not HEX64.fullmatch(str(data["key_hash"])):
             raise ValueError("key_hash must be 64 hex characters")
         if data["kdf"] != "pbkdf2_sha256":

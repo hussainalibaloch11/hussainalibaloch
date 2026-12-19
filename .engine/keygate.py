@@ -1,4 +1,4 @@
-"""HussainTool V5 — session-only key gate.
+"""HussainTool V7 — session-only key gate.
 
 The plaintext key is read once, verified once, then discarded. The process keeps
 only an HMAC handle plus the fingerprint of the key file that produced it. A

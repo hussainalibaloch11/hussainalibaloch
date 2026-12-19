@@ -1,4 +1,4 @@
-"""HussainTool V5 - centralized, validated filesystem layout.
+"""HussainTool V7 - centralized, validated filesystem layout.
 
 Single source of truth for every folder the tool touches:
 
@@ -269,7 +269,7 @@ def read_version() -> str:
                     return _t
         except Exception:
             pass
-    return "V5"
+    return "V7"
 
 
 def human(num) -> str:

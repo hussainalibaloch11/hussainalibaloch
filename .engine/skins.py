@@ -1,4 +1,4 @@
-"""Skins catalog + extraction helpers (Skins Maker feature, V5).
+"""Skins catalog + extraction helpers (Skins Maker feature, V7).
 
 Two sources of truth:
 

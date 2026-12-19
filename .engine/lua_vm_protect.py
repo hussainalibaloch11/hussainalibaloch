@@ -1,4 +1,4 @@
-"""Game-safe Lua protection for HussainTool V5.
+"""Game-safe Lua protection for HussainTool V7.
 
 Two stacked layers, both execution-neutral:
 

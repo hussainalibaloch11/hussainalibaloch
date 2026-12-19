@@ -1,4 +1,4 @@
-"""HussainTool V5 — rotating local error journal.
+"""HussainTool V7 — rotating local error journal.
 
 All records live inside .engine/error.log so the tool root stays clean.
 Every entry point is non-raising and never writes to stdout/stderr; a failure
