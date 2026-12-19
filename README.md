@@ -32,7 +32,7 @@
 ### Termux / Linux / macOS
 
 ```bash
-git clone https://github.com/hussainalibaloch/Hussain.git
+git clone https://github.com/hussainalibaloch/Hussain-.git
 cd Hussain
 bash install.sh
 ```
