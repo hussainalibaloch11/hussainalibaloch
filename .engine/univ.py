@@ -109,7 +109,7 @@ def _cascade(src, out_root, progress, results):
     import lua_pipeline as _lp
     _in_cascade = True
     try:
-        got = _lp.run(str(src), str(out_root), progress)
+        got = _lp.run(str(src), str(out_root), progress, _skip_mega=True)
     except Exception as _hussain_exc:
         hussain_logger.log_exc("univ._cascade:170", _hussain_exc)
         return False
@@ -168,8 +168,14 @@ def decompile_any(src, out, progress=None):
     return ok, msg
 
 
-def decompile_multi_engines(src, out_root, progress=None):
-    """Return [(label, ok, out_path, msg)] for all produced artifacts."""
+def decompile_multi_engines(src, out_root, progress=None,
+                            allow_cascade=True):
+    """Return [(label, ok, out_path, msg)] for all produced artifacts.
+
+    `allow_cascade=False` is used by lua_pipeline itself: it owns the
+    remaining tiers, so escalating back into it nested a second full run
+    (running mega_lua and every decompiler twice) on heavy chunks.
+    """
     src = Path(src)
     out_root = Path(out_root)
     if str(src).lower().endswith((".py", ".pyc", ".java", ".class", ".dex")):
@@ -179,7 +185,7 @@ def decompile_multi_engines(src, out_root, progress=None):
     kind = detect(src)
     if kind in _LUA_KINDS:
         results = _mega.decompile_bgmi(src, out_root, progress)
-        if results and all(str(r[0]).lower().startswith("decompile") and not r[1] for r in results):
+        if allow_cascade and results and all(str(r[0]).lower().startswith("decompile") and not r[1] for r in results):
             # mega_lua is ONE engine. The compiled hussain.pyc UI calls this
             # function directly, so without the cascade below a file that only
             # ljd / unluac.jar / unluac-rs can read (e.g. LuaJIT v3 chunks)

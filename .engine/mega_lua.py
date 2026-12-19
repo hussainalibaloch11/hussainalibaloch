@@ -29,6 +29,7 @@ Contracts (match what hussain.pyc calls through `univ`):
 from __future__ import annotations
 
 import hussain_logger
+import safe_proc
 import math
 import os
 import shutil
@@ -181,16 +182,17 @@ class _ticker:
 
 
 def _run(cmd, **kw):
-    """Run `cmd`, capturing stdout/stderr, with a timeout that NEVER hangs.
+    """Run `cmd` with a hard timeout and RSS ceiling that NEVER hangs/crashes.
 
-    `subprocess.run(..., timeout=)` reads both pipes while waiting, and a
-    child that forked a descendant holding the pipes open makes the read
-    block past the timeout -- unluac_rs does exactly this on BRPlayer-class
-    monsters, so a 120s budget became an infinite stall. We write output to
-    temp files instead (no pipe to deadlock) and kill the whole process
-    group on timeout, so the budget is a hard, real ceiling.
+    Delegates to safe_proc.run_capped: temp-file stdout/stderr (no pipe
+    deadlock), own session/process group, SIGKILL of the whole group on
+    timeout, and an RSS watchdog that stops an engine before Android's
+    low-memory killer takes down the tool/Termux with it. Raises
+    `subprocess.TimeoutExpired` on timeout and `safe_proc.MemoryLimitError`
+    when the memory cap was hit, so callers can report or fall back cleanly.
     """
     timeout = kw.pop("timeout", None)
+    max_rss_mb = kw.pop("max_rss_mb", None)
     _bp = os.fspath(cmd[0]) if cmd else ""
     if _bp and not _bp.endswith((".jar",)):
         try:
@@ -199,39 +201,30 @@ def _run(cmd, **kw):
                 os.chmod(_bp, _m | 0o111)
         except OSError:
             pass
-    with tempfile.TemporaryFile() as _fo, tempfile.TemporaryFile() as _fe:
-        # start_new_session is POSIX-only; passing it on Windows is accepted
-        # but meaningless, and os.killpg does not exist there at all.
-        _popen_kw = {} if IS_WINDOWS else {"start_new_session": True}
-        try:
-            _p = subprocess.Popen(cmd, stdout=_fo, stderr=_fe, **_popen_kw)
-        except FileNotFoundError as _hussain_exc:
-            hussain_logger.log_exc("mega_lua._run:106", _hussain_exc)
-            raise RuntimeError("binary not found: %s" % cmd[0])
-        except OSError as _hussain_exc:
-            hussain_logger.log_exc("mega_lua._run:109", _hussain_exc)
-            raise RuntimeError("cannot run binary: %s (%s)" %
-                               (cmd[0], _hussain_exc))
-        try:
-            _p.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            try:
-                _killpg = getattr(os, "killpg", None)
-                if _killpg is not None:
-                    _killpg(os.getpgid(_p.pid), signal.SIGKILL)
-                else:
-                    _p.kill()
-            except Exception as _hussain_exc:
-                hussain_logger.log_exc("mega_lua._run:119", _hussain_exc)
-            try:
-                _p.wait(timeout=8)
-            except Exception:
-                pass
-            raise
-        _fo.seek(0)
-        _fe.seek(0)
-        return subprocess.CompletedProcess(cmd, _p.returncode,
-                                           _fo.read(), _fe.read())
+    try:
+        res = safe_proc.run_capped(cmd, timeout=timeout, max_rss_mb=max_rss_mb)
+    except FileNotFoundError as _hussain_exc:
+        hussain_logger.log_exc("mega_lua._run:106", _hussain_exc)
+        raise RuntimeError("binary not found: %s" % cmd[0])
+    except OSError as _hussain_exc:
+        hussain_logger.log_exc("mega_lua._run:109", _hussain_exc)
+        raise RuntimeError("cannot run binary: %s (%s)" %
+                           (cmd[0], _hussain_exc))
+    if res.memory_killed:
+        raise safe_proc.MemoryLimitError(
+            res.budget_mb, what=Path(str(cmd[0])).name)
+    if res.timed_out:
+        raise subprocess.TimeoutExpired(cmd, timeout)
+    return subprocess.CompletedProcess(cmd, res.returncode,
+                                       res.stdout, res.stderr)
+
+
+def _run_java(java_args, size_bytes=0, timeout=None):
+    """Run java with an adaptive -Xmx and a matching RSS budget."""
+    _jargs, _heap = safe_proc.java_mem_args(size_bytes)
+    return _run(["java"] + _jargs + list(java_args),
+                timeout=timeout,
+                max_rss_mb=safe_proc.java_budget_mb(_heap))
 
 
 def _is_bgmi(data: bytes) -> bool:
@@ -251,7 +244,10 @@ def _bgmi_to_std(data: bytes) -> bytes:
     # 3.3M instructions) still costs enough memory and CPU to justify an
     # isolated process: a failure there becomes a clean, catchable error
     # instead of dropping the whole tool.
-    if len(data) > (1 << 21):  # 2 MiB
+    # Isolate the pure-Python converter for anything above 1 MiB: on a phone
+    # its peak RSS on a multi-MB chunk is enough to matter, and a child is
+    # covered by _run's memory watchdog instead of taking the tool down.
+    if len(data) >= (1 << 20):
         try:
             with tempfile.TemporaryDirectory() as _td3:
                 _win = Path(_td3) / "in.luac"
@@ -2047,30 +2043,38 @@ def _decompile_readable(std_path: Path, progress=None, _heart_text="Decompiling 
     jar_out = None
     rs_out = None
     rs_err = "unluac_rs not found"
+    _rs_mem_hit = False
+    _jar_mem_hit = False
     _sz = Path(std_path).stat().st_size if Path(std_path).exists() else 0
     _jar_budget = _scaled_timeout(UNLUAC_JAR_TIMEOUT, _sz)
     _rs_budget = _scaled_timeout(UNLUAC_RS_TIMEOUT, _sz)
     _heart = _ticker(progress, _heart_text)
     try:
-        if UNLUAC_JAR.exists():
-            try:
-                p = _run(["java", "-Xmx1536m", "-jar", str(UNLUAC_JAR), str(std_path)],
-                         timeout=_jar_budget)
-            except subprocess.TimeoutExpired:
-                rs_err = "unluac.jar hit %ss timeout" % _jar_budget
-            else:
-                if p.returncode == 0 and p.stdout.strip():
-                    jar_out = p.stdout.decode("utf-8", errors="replace")
         if UNLUAC_RS.exists():
             try:
                 p = _run([str(UNLUAC_RS), "-i", str(std_path)],
                          timeout=_rs_budget)
             except subprocess.TimeoutExpired:
                 rs_err = "unluac_rs hit %ss timeout" % _rs_budget
+            except safe_proc.MemoryLimitError as _me:
+                _rs_mem_hit = True
+                rs_err = str(_me)
             else:
                 if p.returncode == 0 and p.stdout.strip():
                     rs_out = p.stdout.decode("utf-8", errors="replace")
                 rs_err = (p.stderr or b"").decode("utf-8", errors="replace")
+        if UNLUAC_JAR.exists():
+            try:
+                p = _run_java(["-jar", str(UNLUAC_JAR), str(std_path)],
+                              size_bytes=_sz, timeout=_jar_budget)
+            except subprocess.TimeoutExpired:
+                rs_err = "unluac.jar hit %ss timeout" % _jar_budget
+            except safe_proc.MemoryLimitError as _me:
+                _jar_mem_hit = True
+                rs_err = str(_me)
+            else:
+                if p.returncode == 0 and p.stdout.strip():
+                    jar_out = p.stdout.decode("utf-8", errors="replace")
     finally:
         _heart.stop()
 
@@ -2114,7 +2118,8 @@ def _decompile_readable(std_path: Path, progress=None, _heart_text="Decompiling 
     # child process _run() can enforce the ceiling, kill the process group,
     # and hand back a clean "cannot decompile" error instead of a silent
     # forever-spin.
-    if outcome is None:
+    _mem_note = None
+    if outcome is None and not (_rs_mem_hit and _jar_mem_hit):
         try:
             _pseudo_budget = min(
                 MAX_SCALED_TIMEOUT,
@@ -2139,10 +2144,16 @@ def _decompile_readable(std_path: Path, progress=None, _heart_text="Decompiling 
                     out = _p.stdout.decode("utf-8", errors="replace")
                     if out.strip():
                         outcome = out
+        except safe_proc.MemoryLimitError as _me:
+            _mem_note = str(_me)
         except Exception as _hussain_exc:
             hussain_logger.log_exc("mega_lua._decompile_readable:pseudo", _hussain_exc)
             pass
     if outcome is None:
+        if _rs_mem_hit and _jar_mem_hit:
+            _mem_note = rs_err
+        if _mem_note:
+            raise RuntimeError("decompile failed: " + _mem_note)
         raise RuntimeError(
             "decompile failed: this file could not be decoded by any engine "
             "(unluac.jar / unluac-rs / internal VM all exhausted their budgets). "
@@ -2164,7 +2175,16 @@ def _decompile_readable(std_path: Path, progress=None, _heart_text="Decompiling 
     _phase(progress, "Repairing block structure (%.1f MB)..."
            % (len(outcome or "") / 1e6))
     if outcome_src in ("rs", None):
-        outcome = _strip_dead_after_returns(outcome)
+        _before = len(outcome)
+        _pruned = _strip_dead_after_returns(outcome)
+        # The internal emitter flattens big chunks and interleaves `return`
+        # lines with live code; the dead-code pass then treats everything up
+        # to the final `end` as dead and collapses an 8 MB dump to a 1 KB
+        # stub that still passes the surface validator (undefined functions
+        # and all). Never accept a cleanup that erases most of the output.
+        if outcome_src is None and _before >= 20000 and len(_pruned) < _before * 0.5:
+            _pruned = outcome
+        outcome = _pruned
     # the final pass appends any missing `end`s from the register emitters.
     return _auto_close_blocks(outcome)
 
@@ -3527,12 +3547,15 @@ def _luac_roundtrip(std_luac: Path, out_path: Path, budget=180) -> bool:
             lst = Path(td) / "in.list"
             fin = Path(td) / "fin.luac"
             in_f.write_bytes(std_luac.read_bytes())
-            p = _run(["java", "-Xmx1536m", "-jar", str(UNLUAC_JAR), "--disassemble",
-                      "--output", str(lst), str(in_f)], timeout=budget)
+            _in_sz = in_f.stat().st_size
+            p = _run_java(["-jar", str(UNLUAC_JAR), "--disassemble",
+                           "--output", str(lst), str(in_f)],
+                          size_bytes=_in_sz, timeout=budget)
             if p.returncode != 0 or not lst.exists():
                 return False
-            p = _run(["java", "-Xmx1536m", "-jar", str(UNLUAC_JAR), "--assemble",
-                      "--output", str(fin), str(lst)], timeout=budget)
+            p = _run_java(["-jar", str(UNLUAC_JAR), "--assemble",
+                           "--output", str(fin), str(lst)],
+                          size_bytes=lst.stat().st_size, timeout=budget)
             if p.returncode != 0 or not fin.exists():
                 return False
             out_path.write_bytes(fin.read_bytes())

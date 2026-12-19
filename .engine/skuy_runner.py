@@ -13,6 +13,7 @@ import tempfile
 from pathlib import Path
 
 import hussain_logger
+import safe_proc
 import lua_compat
 from friendly_errors import friendly as friendly_error_text
 
@@ -84,15 +85,27 @@ def decompile(data: bytes, timeout: int = 900) -> dict:
         env["SKUY_OUT"] = str(out)
         env["SKUY_ENGINE"] = "auto"
         env["SKUY_TMP"] = str(td)
+        # Keep the nested JVM inside the same device-safe budget the outer
+        # run_capped watchdog enforces for this whole process tree. The old
+        # driver hard-coded -Xmx6g, which only ever resulted in the whole
+        # SKUY host being SIGKILLed on a phone.
+        _budget = safe_proc.engine_budget_mb()
+        if _budget:
+            _heap = max(64, min(512, int(_budget * 0.55)))
+            env["SKUY_JAVA_XMX"] = "%dm" % _heap
         try:
-            p = subprocess.run(
-                [str(_HOST)], capture_output=True, timeout=timeout, env=env,
-            )
-        except subprocess.TimeoutExpired:
-            return dict(ok=False, error="SKUY VIP timed out ({}s)".format(timeout))
-        except OSError as _hussain_exc:
+            p = safe_proc.run_capped(
+                [str(_HOST)], env=env, timeout=timeout, max_output_mb=128)
+        except Exception as _hussain_exc:
             hussain_logger.log_exc("skuy_runner.decompile:run", _hussain_exc)
             return dict(ok=False, error="SKUY VIP failed to start")
+        if p.memory_killed:
+            return dict(
+                ok=False,
+                error="SKUY VIP stopped: memory cap (~%s MB) reached to "
+                      "protect the device" % p.budget_mb)
+        if p.timed_out:
+            return dict(ok=False, error="SKUY VIP timed out ({}s)".format(timeout))
         if p.returncode != 0:
             _err = p.stderr or b""
             if isinstance(_err, bytes):

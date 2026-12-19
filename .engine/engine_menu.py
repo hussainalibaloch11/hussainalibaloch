@@ -25,6 +25,7 @@ from pathlib import Path
 
 import mega_lua as _mega
 import lua_pipeline as _pipe
+import safe_proc
 from friendly_errors import friendly as friendly_error_text
 
 _ENG_DIR = Path(__file__).resolve().parent
@@ -338,7 +339,7 @@ class EngineTask:
         for proc in list(self._processes):
             try:
                 if proc.poll() is None:
-                    proc.kill()
+                    safe_proc.kill_tree(proc)
             except Exception:
                 pass
 
@@ -404,11 +405,16 @@ run_engine_async = start_engine
 
 
 def _run_cmd(cmd, data: bytes, timeout: int, tmp_suffix: str, task=None):
-    """Run an external engine with incremental output and real cancel.
+    """Run an external engine with incremental output, real cancel and a
+    memory ceiling.
 
     stdout/stderr are read by daemon threads and pushed to the task queue as
-    they arrive, so a long unluac/luadec run never looks frozen. Timeout and
-    cancel kill the child process instead of abandoning a blocking run().
+    they arrive, so a long unluac/luadec run never looks frozen. Cancel and
+    timeout kill the whole process group instead of abandoning a blocking
+    run(). Java gets an adaptive -Xmx (the default let the JVM grow toward
+    ~1 GB on a phone) and every child is watched via /proc: if its process
+    tree crosses the device-safe RSS budget it is SIGKILLed, so the Android
+    low-memory killer never takes down the tool/Termux session instead.
     """
     fd, tmp = tempfile.mkstemp(suffix=tmp_suffix)
     try:
@@ -422,12 +428,32 @@ def _run_cmd(cmd, data: bytes, timeout: int, tmp_suffix: str, task=None):
                     _p.chmod(_p.stat().st_mode | 0o111)
             except OSError:
                 pass
+        argv = [str(x) for x in cmd]
+        mem_budget = None
+        try:
+            if Path(argv[0]).name.lower().startswith("java"):
+                if not any(str(a).startswith("-Xmx") for a in argv[1:]):
+                    _jargs, _heap = safe_proc.java_mem_args(len(data))
+                    argv = [argv[0]] + _jargs + argv[1:]
+                    mem_budget = safe_proc.java_budget_mb(_heap)
+            if mem_budget is None:
+                mem_budget = safe_proc.engine_budget_mb()
+            # A python child (internal decompiler worker) runs its own capped
+            # subprocesses; give the parent its own interpreter overhead so
+            # the outer tree watchdog does not kill it while a child is
+            # merely being stopped by the inner watchdog.
+            if mem_budget is not None and "python" in Path(argv[0]).name.lower():
+                mem_budget = int(mem_budget) + 128
+        except Exception as _hussain_exc:
+            safe_proc.log_exc("engine_menu.budget", _hussain_exc)
+        argv += [tmp]
         if task is not None:
             task.emit("phase", text="starting %s" % Path(first).name)
+        _popen_kw = {"start_new_session": True} if os.name != "nt" else {}
         try:
             p = subprocess.Popen(
-                [str(x) for x in cmd] + [tmp],
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                **_popen_kw,
             )
         except Exception as e:
             return False, "", "The engine could not start. " + friendly_error_text(e)
@@ -460,16 +486,38 @@ def _run_cmd(cmd, data: bytes, timeout: int, tmp_suffix: str, task=None):
         for reader in readers:
             reader.start()
         deadline = time.monotonic() + max(1, int(timeout))
+        next_mem = 0.0
         try:
             while p.poll() is None:
                 if task is not None and task.cancelled:
-                    p.kill()
-                    p.wait(timeout=3)
+                    safe_proc.kill_tree(p)
+                    try:
+                        p.wait(timeout=3)
+                    except Exception:
+                        pass
                     return False, "", "cancelled by user"
-                if time.monotonic() >= deadline:
-                    p.kill()
-                    p.wait(timeout=3)
+                now = time.monotonic()
+                if now >= deadline:
+                    safe_proc.kill_tree(p)
+                    try:
+                        p.wait(timeout=3)
+                    except Exception:
+                        pass
                     return False, "", "engine timed out ({}s) on this file".format(timeout)
+                if mem_budget is not None and now >= next_mem:
+                    next_mem = now + 0.15
+                    rss = safe_proc.tree_rss_kb(p.pid)
+                    if rss is not None and rss >= int(mem_budget) * 1024:
+                        safe_proc.kill_tree(p)
+                        try:
+                            p.wait(timeout=3)
+                        except Exception:
+                            pass
+                        return False, "", (
+                            "engine stopped to protect the device: memory use "
+                            "crossed the safe cap (~%d MB). This file is too "
+                            "heavy for the free RAM on this phone - try a PC "
+                            "or a smaller chunk." % int(mem_budget))
                 time.sleep(0.03)
             p.wait(timeout=5)
             # EngineTask.cancel() may kill the child between poll() checks. In
@@ -674,20 +722,18 @@ def run_engine(engine_id: str, src: Path, timeout: int = 240, task=None) -> dict
                             err="SKUY VIP produced empty output")
             err = "via: {}".format(_rr.get("via", "skuy"))
         elif engine_id == "lua_engine":
-            fd, tmp = tempfile.mkstemp(suffix=".luac")
-            try:
-                with os.fdopen(fd, "wb") as fh:
-                    fh.write(data)
-                text = _timed_call(timeout, _mega._decompile_readable,
-                                   Path(tmp), task=task)
-                if not text or not text.strip():
-                    return dict(ok=False, engine=engine_id, out_path=None,
-                                err="internal engine produced empty output")
-            finally:
-                try:
-                    os.unlink(tmp)
-                except OSError:
-                    pass
+            # Run the internal decompiler in a CHILD process: in-process it
+            # was a daemon thread that could not be stopped, so a heavy chunk
+            # grew until Android's LMK killed the whole tool. As a child it
+            # falls under _run_cmd's timeout + memory watchdog.
+            _worker = (
+                "import sys; sys.path.insert(0, %r); "
+                "from pathlib import Path; import mega_lua; "
+                "sys.stdout.write(mega_lua._decompile_readable(Path(sys.argv[1])))"
+            ) % str(_ENG_DIR)
+            _, text, err = _run_cmd(
+                [sys.executable, "-c", _worker], data, timeout, ".luac",
+                task=task)
         elif engine_id == "lua_recovery":
             return _run_recovery(src, timeout, task=task)
         elif engine_id == "n2_pubgm":
@@ -733,6 +779,9 @@ def run_engine(engine_id: str, src: Path, timeout: int = 240, task=None) -> dict
     else:
         ok = score >= 1 or (roundtrip and lines >= 3) or lines >= 50
     ok = bool(ok and text.strip())
+    if not ok and not err:
+        failed = [k for k, v in ((val.get("checks") if isinstance(val, dict) else None) or {}).items() if not v]
+        err = "output failed validation" + (": " + ", ".join(failed) if failed else "")
     return dict(
         ok=ok,
         engine=engine_id,

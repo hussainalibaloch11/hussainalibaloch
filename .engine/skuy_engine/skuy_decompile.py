@@ -46,7 +46,7 @@ try:
                 L.custom_to_standard_file(inp, std)
                 std_raw = std.read_bytes()
                 steps.append("custom->standard")
-                for name, cmd in (("luadec", [luadec]), ("unluac", ["java", "-Xmx6g", "-jar", str(unluac)])):
+                for name, cmd in (("luadec", [luadec]), ("unluac", ["java", "-Xmx" + os.environ.get("SKUY_JAVA_XMX", "256m"), "-jar", str(unluac)])):
                     rc, txt, err = run(cmd, std_raw)
                     steps.append("%s(%d)" % (name, rc))
                     if rc == 0 and txt.strip() and "-- Decompilation Crashed" not in txt[:200]:
@@ -56,7 +56,7 @@ try:
                 if not result.get("ok"):
                     raise RuntimeError("external tools failed on custom-converted: %s" % ", ".join(steps))
         else:
-            for name, cmd in (("luadec", [luadec]), ("unluac", ["java", "-Xmx6g", "-jar", str(unluac)])):
+            for name, cmd in (("luadec", [luadec]), ("unluac", ["java", "-Xmx" + os.environ.get("SKUY_JAVA_XMX", "256m"), "-jar", str(unluac)])):
                 rc, txt, err = run(cmd, raw)
                 steps.append("%s(%d)" % (name, rc))
                 if rc == 0 and txt.strip() and "-- Decompilation Crashed" not in txt[:200]:

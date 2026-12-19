@@ -37,6 +37,7 @@ Validator — 8 checks, ALL must pass (matches the game-ready standard):
 # logger is a broken install that must fail loudly at import -- not a
 # silent no-op that would swallow every record of what went wrong.
 import hussain_logger
+import safe_proc
 import math
 import os
 import re
@@ -501,10 +502,13 @@ def _on_path(name: str) -> bool:
 
 def _call(cmd, timeout=60, data=None):
     try:
-        p = subprocess.run(cmd, input=data, capture_output=True, timeout=timeout)
-        return p.returncode, p.stdout.decode("utf-8", errors="replace")
-    except subprocess.TimeoutExpired:
-        return -1, "timed out after %ss" % timeout
+        res = safe_proc.run_capped(cmd, timeout=timeout, input=data)
+        if res.memory_killed:
+            return -1, ("stopped at the %s MB memory cap to protect the device"
+                        % res.budget_mb)
+        if res.timed_out:
+            return -1, "timed out after %ss" % timeout
+        return res.returncode, res.stdout.decode("utf-8", errors="replace")
     except Exception as e:
         hussain_logger.log_exc("lua_pipeline._call:387", e)
         return -1, friendly_error_text(e)
@@ -598,18 +602,15 @@ def _unluac_rs(data: bytes, timeout=120) -> str | None:
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
-        p = subprocess.run([str(exe), "-i", tmp],
-                           capture_output=True, timeout=timeout)
-        if p.returncode != 0:
+        res = safe_proc.run_capped([str(exe), "-i", tmp], timeout=timeout)
+        if res.memory_killed or res.timed_out or res.returncode != 0:
             return None
-        txt = p.stdout.decode("utf-8", errors="replace")
+        txt = res.stdout.decode("utf-8", errors="replace")
         if not txt.strip():
             return None
         if "function " not in txt and "local " not in txt and txt.strip().count("\n") < 2:
             return None
         return txt
-    except subprocess.TimeoutExpired:
-        return None
     except Exception as _hussain_exc:
         hussain_logger.log_exc("lua_pipeline._unluac_rs:445", _hussain_exc)
         return None
@@ -629,19 +630,18 @@ def _unluac_jar(data: bytes, timeout=90) -> str | None:
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
-        p = subprocess.run(
-            ["java", "-jar", str(jar), tmp],
-            capture_output=True, timeout=timeout)
-        if p.returncode != 0:
+        _jargs, _heap = safe_proc.java_mem_args(len(data))
+        res = safe_proc.run_capped(
+            ["java"] + _jargs + ["-jar", str(jar), tmp],
+            timeout=timeout, max_rss_mb=safe_proc.java_budget_mb(_heap))
+        if res.memory_killed or res.timed_out or res.returncode != 0:
             return None
-        txt = p.stdout.decode("utf-8", errors="replace")
+        txt = res.stdout.decode("utf-8", errors="replace")
         if not txt.strip():
             return None
         if "function " not in txt and "local " not in txt and txt.strip().count("\n") < 2:
             return None
         return txt
-    except subprocess.TimeoutExpired:
-        return None
     except Exception as _hussain_exc:
         hussain_logger.log_exc("lua_pipeline._unluac_jar:477", _hussain_exc)
         return None
@@ -766,17 +766,15 @@ def _luadec(data: bytes, timeout=90) -> str | None:
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
-        p = subprocess.run([exe, tmp], capture_output=True, timeout=timeout)
-        if p.returncode != 0:
+        res = safe_proc.run_capped([exe, tmp], timeout=timeout)
+        if res.memory_killed or res.timed_out or res.returncode != 0:
             return None
-        txt = p.stdout.decode("utf-8", errors="replace")
+        txt = res.stdout.decode("utf-8", errors="replace")
         if not txt.strip():
             return None
         if "function " not in txt and "local " not in txt and txt.strip().count("\n") < 2:
             return None
         return txt
-    except subprocess.TimeoutExpired:
-        return None
     except Exception as _hussain_exc:
         hussain_logger.log_exc("lua_pipeline._luadec:562", _hussain_exc)
         return None
@@ -1347,7 +1345,7 @@ def _chunk_body_ok(head: bytes, plain: bytes) -> bool:
 
 
 # ---------------------------------------------------------------- pipeline
-def run(src, out_dir, progress=None) -> dict:
+def run(src, out_dir, progress=None, _skip_mega=False) -> dict:
     """Public entry point. Signature and return contract are unchanged.
 
     The body lives in _run_impl purely so the scratch chunks it writes can be
@@ -1355,10 +1353,14 @@ def run(src, out_dir, progress=None) -> dict:
     success, so cleanup that sat at the end of the body never ran - leaving
     _tmp_*_peel.luac / _tmp_*_strip.luac / _tmp_*_dec.luac next to the output
     on every successful decompile.
+
+    `_skip_mega` is internal: univ._cascade already ran mega_lua before
+    calling this pipeline, so re-running it doubled the time and memory cost
+    on heavy chunks.
     """
     scratch = []
     try:
-        return _run_impl(src, out_dir, progress, scratch)
+        return _run_impl(src, out_dir, progress, scratch, _skip_mega)
     finally:
         for _t in scratch:
             try:
@@ -1369,7 +1371,7 @@ def run(src, out_dir, progress=None) -> dict:
                 pass
 
 
-def _run_impl(src, out_dir, progress, _tmps) -> dict:
+def _run_impl(src, out_dir, progress, _tmps, _skip_mega=False) -> dict:
     """Decompile one Lua file through the full tier cascade.
 
     Returns {"ok": bool, "status": "success"|"disassembled"|"failed",
@@ -1561,10 +1563,14 @@ def _run_impl(src, out_dir, progress, _tmps) -> dict:
     for step in order:
         # ----- TIER 1 — mega_lua game engine (the proven core)
         if step == "mega":
+            if _skip_mega:
+                attempts.append(("MegaLua", "already tried before the cascade"))
+                continue
             _phase(progress, "MegaLua engine...")
             try:
                 results = univ.decompile_multi_engines(str(dec_src), str(out_dir),
-                                                       progress=progress)
+                                                       progress=progress,
+                                                       allow_cascade=False)
             except Exception as e:
                 hussain_logger.log_exc("lua_pipeline._run_impl:1053", e)
                 results = []
