@@ -32,8 +32,8 @@
 ### Termux / Linux / macOS
 
 ```bash
-git clone https://github.com/ligharibaloch4-sudo/hussainalibaloch.git
-cd Hussain
+git clone https://github.com/hussainalibaloch11/hussainalibaloch.git
+cd hussainalibaloch
 bash install.sh
 ```
 
