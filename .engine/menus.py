@@ -131,9 +131,11 @@ MENU_SPECS = {
     ],
     CATEGORY_SKINS: [
         ("1", "🧥 List Skins",
-         ["WORK: SEARCH ALL SKINS BY ID OR NAME"], "skins_list"),
+         ["WORK: SEARCH ALL SKINS BY ID OR NAME",
+          "EXAMPLE: 101004  |  M416  |  Glacier Set"], "skins_list"),
         ("2", "🎯 Extract Skin",
          ["WORK: EXTRACT ONE SKIN'S FILES FROM DROP/PAK",
+          "INPUT: SKIN ID OR NAME  (e.g. 101004 / M416)",
           "OUTPUT: RESULT/SKINS/<ItemID>"], "skins_extract"),
         ("3", "📦 Extract All Skins",
          ["WORK: EXTRACT EVERY SKIN FOUND IN DROP/PAK",
@@ -468,7 +470,7 @@ def skins_list(vip):
         return
     vip.cls()
     query = _prompt_text(vip, "SKINS LIST",
-                         "Skin ID or Name  (blank = all skins):")
+                         "Skin ID or Name  (e.g. 101004 / M416)  [blank = all]:")
     try:
         rows = skins.find_skins(query) if query else skins.load_catalog()
     except Exception as exc:
@@ -500,7 +502,8 @@ def skins_extract(vip):
     if not getattr(vip, "require_key", lambda: True)():
         return
     vip.cls()
-    query = _prompt_text(vip, "EXTRACT SKIN", "Skin ID or Name:")
+    query = _prompt_text(vip, "EXTRACT SKIN",
+                         "Skin ID or Name  (e.g. 101004 / M416):")
     if not query:
         mark_outcome(vip, "CANCEL")
         return

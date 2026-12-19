@@ -69,7 +69,7 @@ The key is case-sensitive.
 
 ## Skins Maker
 
-1. Search all skins (by Item ID or name) from menu **6 → 1**.
+1. Search all skins (by Item ID or name) from menu **6 → 1** — examples: `101004`, `M416`, `Glacier Set`.
 2. Drop a `.pak` file into `DROP/PAK/`.
 3. Use **6 → 2** to extract one skin by ID or name, or **6 → 3** to extract every skin found in the PAK.
 4. Extracted files are written to `RESULT/SKINS/<ItemID>/`, keeping the PAK-internal folder layout.
