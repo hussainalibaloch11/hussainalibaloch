@@ -15,13 +15,14 @@
 | 3 | **SAVEGAMES** | Encrypt, Decrypt (.sav / .gvas / .json) |
 | 4 | **THEMES** | 10 built-in colour themes |
 | 5 | **CLEAN** | Clear DROP / RESULT folders |
+| 6 | **SKINS MAKER** | List all skins by ID/name, extract one skin or all skins from `DROP/PAK` |
 
 - Premium block-letter hero banner and rounded menu cards
 - Side status frame: session, workspace counts, last action, quick tips
 - Responsive layout (side-by-side on wide terminals, stacked on narrow ones)
 - Folder layout:
   - `DROP/` — input files (`PAK`, `INJECT`, `REPACK`, `LUA`, `SAVEGAMES`)
-  - `RESULT/` — output files (`EXTRACTED`, `INJECTED`, `REPACKED`, `CUSTOMPAK`, `LUA`, `SAVEGAMES`)
+  - `RESULT/` — output files (`EXTRACTED`, `INJECTED`, `REPACKED`, `CUSTOMPAK`, `LUA`, `SAVEGAMES`, `SKINS`)
   - `.engine/` — runtime engine
 
 ---
@@ -31,7 +32,7 @@
 ### Termux / Linux / macOS
 
 ```bash
-git clone https://github.com/hussainaliwahi-cloud/Hussain.git
+git clone https://github.com/hussainalibaloch/Hussain.git
 cd Hussain
 bash install.sh
 ```
@@ -63,6 +64,17 @@ BALOCH
 ```
 
 The key is case-sensitive.
+
+---
+
+## Skins Maker
+
+1. Search all skins (by Item ID or name) from menu **6 → 1**.
+2. Drop a `.pak` file into `DROP/PAK/`.
+3. Use **6 → 2** to extract one skin by ID or name, or **6 → 3** to extract every skin found in the PAK.
+4. Extracted files are written to `RESULT/SKINS/<ItemID>/`, keeping the PAK-internal folder layout.
+
+The skin catalog (`dump_items.txt`) is bundled inside `.engine/data/`.
 
 ---
 

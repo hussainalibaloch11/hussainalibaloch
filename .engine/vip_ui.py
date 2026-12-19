@@ -1821,14 +1821,16 @@ class Vip:
             for chunk in premium_ui._wrap_words(safe_text(text), content_w):
                 last_sec.append(th.apply(chunk, role))
         tips_map = {
-            "MAIN": ("Pick 1-5 + Enter", "0 = Exit tool",
-                     "4 = Themes", "3 = Savegames"),
+            "MAIN": ("Pick 1-6 + Enter", "6 = Skins Maker",
+                     "4 = Themes", "0 = Exit tool"),
             "PAK": ("DROP/PAK = input", "INJECT = files",
                     "RESULT = output", "0 = Back"),
             "LUA": ("DROP/LUA = input", "RESULT/LUA = out", "0 = Back"),
             "SAVEGAMES": ("DROP/SAVEGAMES", "RESULT/SAVEGAMES", "0 = Back"),
             "THEMES": ("Pick 1-10", "Auto-saved", "0 = Back"),
             "CLEAN": ("Clears DROP/RESULT", "Permanent delete", "0 = Back"),
+            "SKINS": ("DROP/PAK = input", "RESULT/SKINS = output",
+                      "List / Extract / All", "0 = Back"),
         }
         tip_lines = []
         for tip in tips_map.get(cat, tips_map["MAIN"]):
@@ -2259,6 +2261,8 @@ class Vip:
                     self.run_themes()
                 elif target == "run_clean":
                     self.run_clean()
+                elif target == "run_skins":
+                    self.run_skins()
         except KeyboardInterrupt:
             self.exit_screen()
         except Exception as e:
@@ -2376,6 +2380,31 @@ class Vip:
                 self._run_action("PAK Repack", menus.pak_repack)
             elif got == "4":
                 self._run_action("Custom Pak", menus.pak_custom)
+
+    def run_skins(self):
+        """Skins Maker submenu: list / extract one / extract all."""
+        import menus
+        actions = {
+            "skins_list": ("Skins List", menus.skins_list),
+            "skins_extract": ("Extract Skin", menus.skins_extract),
+            "skins_extract_all": ("Extract All Skins", menus.skins_extract_all),
+        }
+        while True:
+            self.cls()
+            self.write("\n\n".join(self.render_menu(menus.CATEGORY_SKINS)) + "\n")
+            got = self.prompt_in(menus.menu_choices(menus.CATEGORY_SKINS),
+                                 glyph("arrow") + " SELECT:",
+                                 main=menus.menu_choice_title(menus.CATEGORY_SKINS))
+            if not got or got == "0":
+                return
+            target = next((t for k, _l, _h, t
+                           in menus.menu_entries(menus.CATEGORY_SKINS)
+                           if k == got), None)
+            act = actions.get(target)
+            if act is None:
+                continue
+            self.cls()
+            self._run_action(act[0], act[1])
 
     def run_lua(self):
         if not self.require_key():

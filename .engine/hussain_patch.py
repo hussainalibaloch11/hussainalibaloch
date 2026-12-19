@@ -377,6 +377,7 @@ for _name, _val in (
     ("RESULT_CUSTOMPAK", _paths.RESULT_CUSTOMPAK),
     ("RESULT_LUA", _paths.RESULT_LUA),
     ("RESULT_SAVEGAMES", _paths.RESULT_SAVEGAMES),
+    ("RESULT_SKINS", _paths.RESULT_SKINS),
 ):
     setattr(hussain, _name, _val)
 
@@ -395,6 +396,7 @@ for _d in (
     hussain.RESULT_CUSTOMPAK,
     hussain.RESULT_LUA,
     hussain.RESULT_SAVEGAMES,
+    hussain.RESULT_SKINS,
 ):
     _d.mkdir(parents=True, exist_ok=True)
 
@@ -5599,7 +5601,7 @@ def _ensure_work_dirs():
               _paths.DROP_SAVEGAMES, _paths.RESULT_CUSTOMPAK,
               _paths.RESULT_INJECTED, _paths.RESULT_REPACKED,
               _paths.RESULT_EXTRACTED, _paths.RESULT_SAVEGAMES,
-              _paths.RESULT_LUA):
+              _paths.RESULT_SKINS, _paths.RESULT_LUA):
         Path(d).mkdir(parents=True, exist_ok=True)
 
 

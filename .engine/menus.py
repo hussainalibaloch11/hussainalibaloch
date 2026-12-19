@@ -56,6 +56,7 @@ CATEGORY_LUA       = "LUA"
 CATEGORY_SAVEGAMES = "SAVEGAMES"
 CATEGORY_THEMES    = "THEMES"
 CATEGORY_CLEAN     = "CLEAN"
+CATEGORY_SKINS     = "SKINS"
 
 BACK_KEY = "0"
 
@@ -68,6 +69,7 @@ CHOICE_TITLES = {
     CATEGORY_SAVEGAMES: "SAVE GAMES CHOICE",
     CATEGORY_THEMES: "THEMES CHOICE",
     CATEGORY_CLEAN: "CLEAN CHOICE",
+    CATEGORY_SKINS: "SKINS TOOL CHOICE",
 }
 
 MENU_SPECS = {
@@ -84,6 +86,9 @@ MENU_SPECS = {
          ["ACTION: CHANGE THEME"], "run_themes"),
         ("5", "🧹 CLEAN",
          ["SCOPE: DROP/*, RESULT/*", "ACTION: CLEAR SELECTED FOLDER"], "run_clean"),
+        ("6", "🧥 SKINS MAKER (LIST, EXTRACT)",
+         ["INPUT: DROP/PAK/<skin>.pak",
+          "OUTPUT: RESULT/SKINS/<ItemID>"], "run_skins"),
         ("0", "EXIT", ["ACTION: CLOSE TOOL"], "exit"),
     ],
     CATEGORY_PAK: [
@@ -122,6 +127,17 @@ MENU_SPECS = {
          ["WORK: CLEAR ALL DROP FOLDERS"], "clear_all_drop"),
         ("2", "RESULT",
          ["WORK: CLEAR ALL RESULT FOLDERS"], "clear_result"),
+        ("0", "← Back", [], "back"),
+    ],
+    CATEGORY_SKINS: [
+        ("1", "🧥 List Skins",
+         ["WORK: SEARCH ALL SKINS BY ID OR NAME"], "skins_list"),
+        ("2", "🎯 Extract Skin",
+         ["WORK: EXTRACT ONE SKIN'S FILES FROM DROP/PAK",
+          "OUTPUT: RESULT/SKINS/<ItemID>"], "skins_extract"),
+        ("3", "📦 Extract All Skins",
+         ["WORK: EXTRACT EVERY SKIN FOUND IN DROP/PAK",
+          "OUTPUT: RESULT/SKINS/"], "skins_extract_all"),
         ("0", "← Back", [], "back"),
     ],
 }
@@ -173,6 +189,7 @@ BREADCRUMBS = {
     CATEGORY_SAVEGAMES: ("MAIN MENU", "SAVEGAMES"),
     CATEGORY_THEMES: ("MAIN MENU", "THEMES"),
     CATEGORY_CLEAN: ("MAIN MENU", "CLEAN"),
+    CATEGORY_SKINS: ("MAIN MENU", "SKINS MAKER"),
 }
 
 MENU_TITLES = {
@@ -182,6 +199,7 @@ MENU_TITLES = {
     CATEGORY_SAVEGAMES: "SAVEGAMES",
     CATEGORY_THEMES: "THEMES",
     CATEGORY_CLEAN: "CLEAN",
+    CATEGORY_SKINS: "SKINS MAKER",
 }
 
 
@@ -414,6 +432,197 @@ def lua_decompile(vip):
         _call(vip, ik, "lua_decompile_one")
 
 
+# ================================================================== SKINS
+def _prompt_text(vip, title, question):
+    """Read one free-text answer using the same boxed prompt as the engine."""
+    marker = glyph("arrow") + " SELECT:"
+    try:
+        render = getattr(vip, "path_prompt_box", None)
+        writer = getattr(vip, "write_prompt_box", None)
+        if callable(render) and callable(writer):
+            box = render(marker, (), title=title, main=question)
+            writer(box, marker, fallback=title)
+            return str(vip._ask("") or "").strip()
+    except Exception:
+        pass
+    try:
+        return str(vip._ask("") or "").strip()
+    except Exception:
+        return ""
+
+
+def _skin_line(row, skins):
+    name = row.get("name") or "-"
+    stem = skins.icon_stem(row.get("icon", "")) or "-"
+    return "%s | %s | %s" % (row.get("id", "?"), name, stem)
+
+
+def skins_list(vip):
+    """List skins from the bundled catalog by ID or name."""
+    try:
+        import skins
+    except Exception as exc:
+        finish(vip, ["✗ Skins catalog unavailable", str(exc)[:100]], ok=False)
+        return
+    if not getattr(vip, "require_key", lambda: True)():
+        return
+    vip.cls()
+    query = _prompt_text(vip, "SKINS LIST",
+                         "Skin ID or Name  (blank = all skins):")
+    try:
+        rows = skins.find_skins(query) if query else skins.load_catalog()
+    except Exception as exc:
+        finish(vip, ["✗ Could not read the skins catalog", str(exc)[:100]],
+               ok=False)
+        return
+    if not rows:
+        finish(vip, [
+            "✗ No skin found",
+            "  Query: %s" % (query or "(empty)"),
+            "  Try an Item ID (e.g. 101004) or a name (e.g. M416)",
+        ], ok=False)
+        return
+    lines = ["Found %d skin(s)%s"
+             % (len(rows), (" for \"%s\"" % query) if query else ""),
+             ""]
+    lines.extend(_skin_line(r, skins) for r in rows)
+    finish_paged(vip, lines, title="SKINS LIST", ok=True,
+                 page_lines=10, dump_name="skins_list")
+
+
+def skins_extract(vip):
+    """Extract one skin (ID or name) from DROP/PAK into RESULT/SKINS/<ID>/."""
+    try:
+        import skins
+    except Exception as exc:
+        finish(vip, ["✗ Skins engine unavailable", str(exc)[:100]], ok=False)
+        return
+    if not getattr(vip, "require_key", lambda: True)():
+        return
+    vip.cls()
+    query = _prompt_text(vip, "EXTRACT SKIN", "Skin ID or Name:")
+    if not query:
+        mark_outcome(vip, "CANCEL")
+        return
+    try:
+        rows = skins.find_skins(query)
+    except Exception as exc:
+        finish(vip, ["✗ Could not search the skins catalog", str(exc)[:100]],
+               ok=False)
+        return
+    if not rows:
+        finish(vip, [
+            "✗ No skin found",
+            "  Query: %s" % query[:60],
+            "  Use option 1 (List Skins) to find the exact ID/name.",
+        ], ok=False)
+        return
+    if len(rows) > 1:
+        exact = [r for r in rows
+                 if (r.get("name") or "").strip().lower() == query.lower()]
+        if len(exact) == 1:
+            rows = exact
+        else:
+            hint = ["✗ Multiple skins match: %s (%d found)" % (query[:40], len(rows)),
+                    "  Enter the exact Item ID or full name:"]
+            for r in rows[:12]:
+                hint.append("    " + _skin_line(r, skins))
+            if len(rows) > 12:
+                hint.append("    ... +%d more (use List Skins)" % (len(rows) - 12))
+            finish(vip, hint, warn=True)
+            return
+    row = rows[0]
+    try:
+        res = skins.extract_skin(row, paths.RESULT_SKINS)
+    except Exception as exc:
+        msg = str(exc) or exc.__class__.__name__
+        rows_out = [
+            "✗ Skin was not extracted",
+            "  Skin  : %s %s" % (row.get("id", "?"), row.get("name") or ""),
+            "  Reason: %s" % msg[:100],
+        ]
+        if "no .pak" in msg or "DROP/PAK" in msg:
+            rows_out.append("  Drop a .pak into DROP/PAK/ first.")
+        finish(vip, rows_out, ok=False)
+        return
+    out_name = Path(str(res["out"])).name
+    written = res.get("written") or []
+    failed = res.get("failed") or []
+    out_rows = [
+        "✓ Skin extracted: %s %s" % (row.get("id", "?"),
+                                     row.get("name") or ""),
+        "  Files written : %d" % len(written),
+        "  Output        : RESULT/SKINS/%s/" % out_name,
+    ]
+    for rel in written[:8]:
+        out_rows.append("    " + rel[-70:])
+    if len(written) > 8:
+        out_rows.append("    ... +%d more file(s)" % (len(written) - 8))
+    if failed:
+        out_rows.append("  Failed        : %d file(s)" % len(failed))
+        for rel, why in failed[:3]:
+            out_rows.append("    %s (%s)" % (rel[-50:], why))
+        finish(vip, out_rows, warn=True)
+    else:
+        finish(vip, out_rows, ok=True)
+
+
+def skins_extract_all(vip):
+    """Extract every catalog skin whose files exist in the dropped PAK."""
+    try:
+        import skins
+    except Exception as exc:
+        finish(vip, ["✗ Skins engine unavailable", str(exc)[:100]], ok=False)
+        return
+    if not getattr(vip, "require_key", lambda: True)():
+        return
+    vip.cls()
+    try:
+        vip.working_box([
+            "Extracting all skins from DROP/PAK...",
+            "  Output: RESULT/SKINS/",
+        ])
+    except Exception:
+        pass
+    try:
+        res = skins.extract_all_skins(paths.RESULT_SKINS)
+    except Exception as exc:
+        msg = str(exc) or exc.__class__.__name__
+        out = ["✗ Extract all failed", "  Reason: %s" % msg[:100]]
+        if "no .pak" in msg or "DROP/PAK" in msg:
+            out.append("  Drop a .pak into DROP/PAK/ first.")
+        finish(vip, out, ok=False)
+        return
+    found = res.get("skins") or []
+    total_files = res.get("total_files", 0)
+    if not found:
+        finish(vip, [
+            "No skin files found in the dropped PAK",
+            "  Output: RESULT/SKINS/ (nothing written)",
+            "  The PAK may not contain skin icon assets.",
+        ], warn=True)
+        return
+    out = [
+        "✓ Extract all finished",
+        "  Skins found   : %d" % len(found),
+        "  Files written : %d" % total_files,
+        "  Output        : RESULT/SKINS/",
+    ]
+    for item in found[:12]:
+        r = item.get("row") or {}
+        out.append("    %s | %s  (%d files)"
+                   % (r.get("id", "?"), (r.get("name") or "-")[:28],
+                      len(item.get("written") or [])))
+    if len(found) > 12:
+        out.append("    ... +%d more skin(s)" % (len(found) - 12))
+    failed = sum(len(i.get("failed") or []) for i in found)
+    if failed:
+        out.append("  Failed        : %d file(s)" % failed)
+        finish(vip, out, warn=True)
+    else:
+        finish(vip, out, ok=True)
+
+
 # ============================================================ clear utils
 def _clear(vip, targets, title, label):
     """Count -> confirm -> purge -> recount -> ONE batch result box -> continue.
@@ -523,7 +732,7 @@ def clear_result(vip):
     _clear(vip, [paths.RESULT_EXTRACTED, paths.RESULT_INJECTED,
                  paths.RESULT_LUA, RESULT_PROCESSED,
                  paths.RESULT_CUSTOMPAK, paths.RESULT_REPACKED,
-                 paths.RESULT_SAVEGAMES],
+                 paths.RESULT_SAVEGAMES, paths.RESULT_SKINS],
            "CLEAR RESULT FOLDER", "Delete everything from RESULT/?")
 
 
@@ -687,6 +896,8 @@ def dispatch(vip, category, raw_choice):
         "clear_result_savegames": clear_result_savegames,
         "savegames_encrypt": savegames_run, "savegames_decrypt": savegames_run,
         "run_clean": run_clean,
+        "skins_list": skins_list, "skins_extract": skins_extract,
+        "skins_extract_all": skins_extract_all,
     }
     fn = _LOCAL.get(target)
     if fn is None:

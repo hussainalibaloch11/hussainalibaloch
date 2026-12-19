@@ -60,6 +60,7 @@ class PathConfig:
         self.result_custompak = self.result_dir / "CUSTOMPAK"
         self.result_repacked = self.result_dir / "REPACKED"
         self.result_savegames = self.result_dir / "SAVEGAMES"
+        self.result_skins = self.result_dir / "SKINS"
         # Internal guard data lives outside RESULT. An unpacked tree must
         # contain only the files that came from the pak, so repacking that
         # tree cannot leak a tool manifest into the game archive.
@@ -98,6 +99,7 @@ RESULT_LUA = _pc.result_lua
 RESULT_CUSTOMPAK = _pc.result_custompak
 RESULT_REPACKED = _pc.result_repacked
 RESULT_SAVEGAMES = _pc.result_savegames
+RESULT_SKINS = _pc.result_skins
 SOURCE_STORE = _pc.source_store
 
 ENGINE_DIR = _pc.engine_dir
@@ -183,7 +185,7 @@ def cleanup_legacy_layout():
                 DROP_PAK, DROP_INJ, DROP_REPACK, DROP_SAVEGAMES,
                 RESULT_EXTRACTED,
                 RESULT_INJECTED, RESULT_CUSTOMPAK, RESULT_REPACKED,
-                RESULT_SAVEGAMES, RESULT_LUA)):
+                RESULT_SAVEGAMES, RESULT_SKINS, RESULT_LUA)):
             _remove_empty_tree(root)
     # Older builds created one ONLY <TYPE> folder per unpack type. Type mode
     # is Lua only now, so drop the empty leftovers and keep Lua output.
@@ -747,6 +749,7 @@ def ensure_dirs() -> None:
         _pc.result_extracted,
         _pc.result_extracted / "FULL UNPACK",
         _pc.result_savegames,
+        _pc.result_skins,
         _pc.result_lua,
     ]
     dirs.extend(
